@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import uuid
 from datetime import datetime
@@ -164,11 +165,7 @@ class AuthService:
         users = self._read_users()
         for user in users.values():
             expected_token = self._generate_token(user["id"], user["username"])
-            if (
-                token == expected_token
-                or token == f"token_{user['username']}"
-                or token.startswith(f"token_{user['username']}_")
-            ):
+            if hmac.compare_digest(token, expected_token):
                 return {
                     "id": user["id"],
                     "username": user["username"],
@@ -212,7 +209,7 @@ class AuthService:
         self, username: str, recovery_input: str, new_password: str
     ) -> bool:
         """
-        Validates recovery via either recovery_code or email, then sets new password.
+        Validates recovery via secret recovery_code, then sets new password.
         """
         users = self._read_users()
         user_key = username.strip().lower()
@@ -221,13 +218,9 @@ class AuthService:
             raise ValueError("User not found")
 
         recovery_val = recovery_input.strip().lower()
-        is_email_match = user.get("email", "").strip().lower() == recovery_val
-        is_code_match = user.get("recovery_code", "").strip().lower() == recovery_val
-
-        if not (is_email_match or is_code_match):
-            raise ValueError(
-                "Recovery email or secret code did not match our records for this username"
-            )
+        expected_code = user.get("recovery_code", "").strip().lower()
+        if not expected_code or not hmac.compare_digest(recovery_val, expected_code):
+            raise ValueError("Secret recovery code did not match our records for this username")
 
         if len(new_password) < 4:
             raise ValueError("New password must be at least 4 characters long")

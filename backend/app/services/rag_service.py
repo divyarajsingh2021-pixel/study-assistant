@@ -1,3 +1,5 @@
+import re
+
 from app.models.schemas import ChatMessage, ChatResponse, Citation
 from app.services.llm_service import llm_service
 from app.services.vector_service import vector_service
@@ -74,7 +76,7 @@ Helpful & Grounded Explanation:"""
 
         def offline_fallback() -> str:
             key_sentences = []
-            q_words = set(question.lower().split())
+            q_words = set(re.findall(r"[a-z0-9]+", question.lower()))
             for c in chunks:
                 for line in c["text"].split(". "):
                     line_clean = line.strip()

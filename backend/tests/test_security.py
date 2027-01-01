@@ -64,3 +64,80 @@ def test_cross_user_document_isolation(client, student_headers, sample_pdf_bytes
         "/api/revision/generate", headers=s2_headers, json={"document_id": s1_doc_id}
     )
     assert rev_res.status_code in [403, 404]
+
+
+def test_x_user_id_header_auth_bypass_blocked(client):
+    res = client.get("/api/auth/users", headers={"X-User-Id": "usr_admin"})
+    assert res.status_code == 401
+
+    res_docs = client.get("/api/documents", headers={"X-User-Id": "usr_admin"})
+    assert res_docs.status_code == 401
+
+
+def test_forged_bearer_token_blocked(client):
+    for forged in ("token_admin", "token_admin_anything", "token_student1"):
+        res = client.get("/api/documents", headers={"Authorization": f"Bearer {forged}"})
+        assert res.status_code == 401
+
+
+def test_forgot_password_rejects_email_only(client):
+    res = client.post(
+        "/api/auth/forgot-password",
+        json={
+            "username": "admin",
+            "recovery_input": "admin@studyassistant.ai",
+            "new_password": "hacked_password",
+        },
+    )
+    assert res.status_code == 400
+
+
+def test_unauthenticated_health_hides_document_count(client, auth_headers, sample_pdf_bytes):
+    upload = client.post(
+        "/api/upload",
+        headers=auth_headers,
+        files={"file": ("Private.pdf", sample_pdf_bytes, "application/pdf")},
+    )
+    assert upload.status_code == 200
+    assert client.get("/api/health").json()["document_count"] == 0
+    assert client.get("/api/health", headers=auth_headers).json()["document_count"] == 1
+
+
+def test_quiz_submit_bounds_validation(client, auth_headers):
+    for payload in (
+        {"quiz_id": "q1", "document_id": "d1", "score": 6, "total_questions": 5},
+        {"quiz_id": "q1", "document_id": "d1", "score": -1, "total_questions": 5},
+        {"quiz_id": "q1", "document_id": "d1", "score": 0, "total_questions": 0},
+    ):
+        res = client.post("/api/quiz/submit", headers=auth_headers, json=payload)
+        assert res.status_code == 422
+
+
+def test_settings_url_validation_and_key_preservation(client, auth_headers):
+    from app.config import settings
+
+    bad = client.post(
+        "/api/settings",
+        headers=auth_headers,
+        json={"ollama_base_url": "file:///etc/passwd"},
+    )
+    assert bad.status_code == 400
+
+    settings.groq_api_key = "gsk_test_existing_key_12345"
+    ok = client.post(
+        "/api/settings",
+        headers=auth_headers,
+        json={"ollama_base_url": "http://127.0.0.1:11434/", "groq_api_key": ""},
+    )
+    assert ok.status_code == 200
+    assert settings.ollama_base_url == "http://127.0.0.1:11434"
+    assert settings.groq_api_key == "gsk_test_existing_key_12345"
+
+
+def test_split_long_sentence_respects_chunk_size():
+    from app.services.vector_service import vector_service
+
+    huge = "a" * 2500
+    chunks = vector_service._split_into_chunks(huge, chunk_size=800, overlap=100)
+    assert len(chunks) >= 3
+    assert all(len(c) <= 800 for c in chunks)

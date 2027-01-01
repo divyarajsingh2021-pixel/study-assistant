@@ -1,10 +1,13 @@
 import json
+import logging
 import random
 import uuid
 
 from app.models.schemas import QuizQuestion, QuizResponse
 from app.services.llm_service import llm_service
 from app.services.vector_service import vector_service
+
+logger = logging.getLogger("study_assistant.quiz")
 
 
 class QuizService:
@@ -90,8 +93,11 @@ Rules:
                     ):
                         sentences.append((s, c))
 
-            if not sentences and chunks:
-                sentences = [(chunks[0]["text"][:120], chunks[0])]
+            if not sentences:
+                fallback_text = (
+                    chunks[0]["text"][:120] if chunks else f"Core concepts in {doc_name}"
+                )
+                sentences = [(fallback_text, chunks[0] if chunks else {"page": 1})]
 
             random.shuffle(sentences)
             for idx in range(num_questions):
@@ -130,9 +136,14 @@ Rules:
         parsed_questions = []
         try:
             parsed_data = llm_service.clean_json_response(resp_text)
-            raw_qs = parsed_data.get("questions", [])
+            raw_qs = parsed_data.get("questions", []) if isinstance(parsed_data, dict) else []
+            if not isinstance(raw_qs, list):
+                raw_qs = []
             for i, q in enumerate(raw_qs, 1):
-                options = q.get("options", [])
+                if not isinstance(q, dict):
+                    continue
+                raw_opts = q.get("options", [])
+                options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
                 while len(options) < 4:
                     options.append(f"Option {chr(65 + len(options))}")
                 options = options[:4]
@@ -141,20 +152,29 @@ Rules:
                 if isinstance(correct_ans, str):
                     letter_map = {"A": 0, "B": 1, "C": 2, "D": 3}
                     correct_ans = letter_map.get(correct_ans.strip().upper(), 0)
-                elif not isinstance(correct_ans, int) or correct_ans < 0 or correct_ans > 3:
+                elif (
+                    isinstance(correct_ans, bool)
+                    or not isinstance(correct_ans, int)
+                    or correct_ans < 0
+                    or correct_ans > 3
+                ):
                     correct_ans = 0
 
                 parsed_questions.append(
                     QuizQuestion(
                         id=i,
-                        question=q.get("question", f"Question {i}"),
+                        question=str(q.get("question", f"Question {i}")),
                         options=options,
                         correct_answer=correct_ans,
-                        explanation=q.get("explanation", "Correct based on the uploaded material."),
+                        explanation=str(
+                            q.get("explanation", "Correct based on the uploaded material.")
+                        ),
                     )
                 )
+            if not parsed_questions:
+                raise ValueError("LLM returned no valid questions")
         except Exception as e:
-            print(f"Error parsing quiz JSON from {provider}: {e}")
+            logger.warning("Error parsing quiz JSON from %s: %s", provider, e)
             offline_json = json.loads(offline_quiz_fallback())
             for i, q in enumerate(offline_json.get("questions", []), 1):
                 parsed_questions.append(

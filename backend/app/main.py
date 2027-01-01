@@ -81,7 +81,6 @@ is_wildcard = settings.allowed_origins == ["*"] or settings.allowed_origins == "
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=not is_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -126,29 +125,25 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 async def get_current_user_optional(
-    authorization: str | None = Header(None), x_user_id: str | None = Header(None)
+    authorization: str | None = Header(None),
 ) -> dict | None:
     """
-    Extracts authenticated user from Authorization Bearer token or fallback headers.
+    Extracts authenticated user from Authorization Bearer token only.
     """
     if authorization:
         user = auth_service.get_user_from_token(authorization)
-        if user:
-            return user
-    if x_user_id:
-        user = auth_service.get_user_by_id(x_user_id)
         if user:
             return user
     return None
 
 
 async def get_current_user(
-    authorization: str | None = Header(None), x_user_id: str | None = Header(None)
+    authorization: str | None = Header(None),
 ) -> dict:
     """
     Enforces authentication. Rejects request with 401 if token is missing or invalid.
     """
-    user = await get_current_user_optional(authorization, x_user_id)
+    user = await get_current_user_optional(authorization)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -161,7 +156,7 @@ async def get_admin_user(current_user: dict = Depends(get_current_user)) -> dict
     """
     Enforces admin role. Rejects non-admin users with 403 Forbidden.
     """
-    if current_user.get("role") != "Admin" and current_user.get("username") != "admin":
+    if current_user.get("role") != "Admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator privileges required for this action.",
@@ -182,10 +177,11 @@ async def root():
 @app.get("/api/health", response_model=HealthResponse)
 async def get_health(current_user: dict | None = Depends(get_current_user_optional)):
     provider_status = await llm_service.check_provider_status()
-    if current_user and current_user.get("role") != "Admin":
-        docs = vector_service.get_documents_for_user(current_user["id"], is_admin=False)
+    if current_user:
+        is_admin = current_user.get("role") == "Admin"
+        doc_count = len(vector_service.get_documents_for_user(current_user["id"], is_admin=is_admin))
     else:
-        docs = vector_service.get_all_documents()
+        doc_count = 0
 
     return HealthResponse(
         status="healthy",
@@ -193,7 +189,7 @@ async def get_health(current_user: dict | None = Depends(get_current_user_option
         ollama_model_available=provider_status["ollama_model_available"],
         groq_configured=provider_status["groq_configured"],
         active_provider=provider_status["active_provider"],
-        document_count=len(docs),
+        document_count=doc_count,
     )
 
 
@@ -206,13 +202,19 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
 @app.post("/api/settings")
 async def update_settings(req: SettingsUpdateRequest, admin_user: dict = Depends(get_admin_user)):
     if req.ollama_base_url is not None:
-        settings.ollama_base_url = req.ollama_base_url
+        cleaned_url = req.ollama_base_url.strip().rstrip("/")
+        if not cleaned_url.startswith(("http://", "https://")):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ollama_base_url must start with http:// or https://",
+            )
+        settings.ollama_base_url = cleaned_url
     if req.ollama_model is not None:
         settings.ollama_model = req.ollama_model
     if req.ollama_embed_model is not None:
         settings.ollama_embed_model = req.ollama_embed_model
-    if req.groq_api_key is not None:
-        settings.groq_api_key = req.groq_api_key
+    if req.groq_api_key is not None and req.groq_api_key.strip():
+        settings.groq_api_key = req.groq_api_key.strip()
     if req.groq_model is not None:
         settings.groq_model = req.groq_model
     if req.preferred_provider is not None:
@@ -251,8 +253,8 @@ async def upload_pdf(
     if not safe_filename or safe_filename.startswith("."):
         safe_filename = f"doc_{int(time.time())}.pdf"
 
-    # 2. File Size & Magic Bytes Validation
-    contents = await file.read()
+    # 2. File Size & Magic Bytes Validation (bounded read prevents OOM on huge uploads)
+    contents = await file.read(settings.max_upload_size_bytes + 1)
     if len(contents) > settings.max_upload_size_bytes:
         max_mb = settings.max_upload_size_bytes // (1024 * 1024)
         raise HTTPException(

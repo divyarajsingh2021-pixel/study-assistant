@@ -42,12 +42,13 @@ export default function DocumentUpload({ onUploaded }) {
       return;
     }
 
+    let timer;
     try {
       setUploading(true);
       setUploadProgress(30);
 
       // Simulate step progress while processing vector indexing
-      const timer = setInterval(() => {
+      timer = setInterval(() => {
         setUploadProgress((prev) => (prev < 90 ? prev + 15 : prev));
       }, 300);
 
@@ -65,6 +66,7 @@ export default function DocumentUpload({ onUploaded }) {
     } catch (err) {
       setError(err.message || 'Failed to upload document');
     } finally {
+      if (timer) clearInterval(timer);
       setUploading(false);
       setTimeout(() => setUploadProgress(0), 1000);
     }
@@ -122,7 +124,7 @@ export default function DocumentUpload({ onUploaded }) {
               Click to browse or drag and drop your PDF here
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Lecture slides, textbooks, lecture notes, syllabus guides (up to 50MB)
+              Lecture slides, textbooks, lecture notes, syllabus guides (up to 25MB)
             </p>
             <button
               type="button"

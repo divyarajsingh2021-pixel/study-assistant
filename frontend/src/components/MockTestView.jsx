@@ -30,10 +30,12 @@ export default function MockTestView({ documents, preselectedDocId, onQuizFinish
   const [reviewMode, setReviewMode] = useState(false);
 
   useEffect(() => {
-    if (preselectedDocId) {
+    if (preselectedDocId && documents.some((d) => d.id === preselectedDocId)) {
       setSelectedDocId(preselectedDocId);
-    } else if (documents.length > 0 && !selectedDocId) {
+    } else if (documents.length > 0 && (!selectedDocId || !documents.some((d) => d.id === selectedDocId))) {
       setSelectedDocId(documents[0].id);
+    } else if (documents.length === 0 && selectedDocId) {
+      setSelectedDocId('');
     }
   }, [documents, preselectedDocId]);
 

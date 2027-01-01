@@ -1,9 +1,12 @@
 import json
+import logging
 import re
 from typing import Any
 
 import httpx
 from app.config import settings
+
+logger = logging.getLogger("study_assistant.llm")
 
 
 class LLMService:
@@ -20,15 +23,17 @@ class LLMService:
         groq_ok = bool(settings.groq_api_key and len(settings.groq_api_key.strip()) > 10)
 
         # Test Ollama
+        base_url = settings.ollama_base_url.rstrip("/")
         try:
             async with httpx.AsyncClient(timeout=1.0) as client:
-                res = await client.get(f"{settings.ollama_base_url}/api/tags")
+                res = await client.get(f"{base_url}/api/tags")
                 if res.status_code == 200:
                     ollama_ok = True
                     tags = res.json().get("models", [])
                     target_model = settings.ollama_model.split(":")[0]
                     for m in tags:
-                        if target_model in m.get("name", ""):
+                        name = m.get("name", "")
+                        if name == settings.ollama_model or name.split(":")[0] == target_model:
                             model_found = True
                             break
         except Exception:
@@ -73,12 +78,13 @@ class LLMService:
             if json_mode:
                 payload["format"] = "json"
 
+            base_url = settings.ollama_base_url.rstrip("/")
             async with httpx.AsyncClient(timeout=60.0) as client:
-                res = await client.post(f"{settings.ollama_base_url}/api/generate", json=payload)
+                res = await client.post(f"{base_url}/api/generate", json=payload)
                 if res.status_code == 200:
                     return res.json().get("response", "")
         except Exception as e:
-            print(f"Ollama call failed: {e}")
+            logger.warning("Ollama call failed: %s", e)
         return None
 
     async def _call_groq(
@@ -116,7 +122,7 @@ class LLMService:
                     if choices:
                         return choices[0].get("message", {}).get("content", "")
         except Exception as e:
-            print(f"Groq call failed: {e}")
+            logger.warning("Groq call failed: %s", e)
         return None
 
     async def generate_completion(
