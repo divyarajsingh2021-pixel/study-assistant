@@ -179,7 +179,9 @@ async def get_health(current_user: dict | None = Depends(get_current_user_option
     provider_status = await llm_service.check_provider_status()
     if current_user:
         is_admin = current_user.get("role") == "Admin"
-        doc_count = len(vector_service.get_documents_for_user(current_user["id"], is_admin=is_admin))
+        doc_count = len(
+            vector_service.get_documents_for_user(current_user["id"], is_admin=is_admin)
+        )
     else:
         doc_count = 0
 
