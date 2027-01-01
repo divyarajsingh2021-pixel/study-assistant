@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class DocumentInfo(BaseModel):
@@ -56,8 +56,14 @@ class QuizResponse(BaseModel):
 class SubmitQuizRequest(BaseModel):
     quiz_id: str
     document_id: str
-    score: int
-    total_questions: int
+    score: int = Field(ge=0)
+    total_questions: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def score_within_total(self):
+        if self.score > self.total_questions:
+            raise ValueError("score cannot exceed total_questions")
+        return self
 
 
 class GenerateRevisionRequest(BaseModel):

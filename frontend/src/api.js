@@ -10,9 +10,6 @@ function getAuthHeaders() {
       if (user && user.token) {
         headers['Authorization'] = `Bearer ${user.token}`;
       }
-      if (user && user.id) {
-        headers['X-User-Id'] = user.id;
-      }
     }
   } catch (e) {
     // Ignore JSON parsing errors

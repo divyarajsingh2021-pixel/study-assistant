@@ -19,8 +19,32 @@ import {
 } from 'lucide-react';
 import { changePassword, registerUser, fetchUsers, deleteUser, adminResetPassword } from '../api';
 
+function InputField({ label, type = 'text', value, onChange, placeholder, show, onToggle, required = false }) {
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-slate-700 mb-1.5">{label}</label>
+      <div className="relative">
+        <input
+          type={show !== undefined ? (show ? 'text' : 'password') : type}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          placeholder={placeholder}
+          required={required}
+          autoComplete="off"
+          className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors pr-10"
+        />
+        {onToggle && (
+          <button type="button" onClick={onToggle} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            {show ? <EyeOff size={15} /> : <Eye size={15} />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function AccountView({ currentUser, onLogout }) {
-  const isAdmin = currentUser?.role === 'Admin' || currentUser?.username === 'admin';
+  const isAdmin = currentUser?.role === 'Admin';
 
   // --- Change Own Password ---
   const [currentPassword, setCurrentPassword] = useState('');
@@ -40,6 +64,7 @@ export default function AccountView({ currentUser, onLogout }) {
   const [newUserEmail, setNewUserEmail]   = useState('');
   const [newUserRole, setNewUserRole]     = useState('Student');
   const [newUserRecovery, setNewUserRecovery] = useState('');
+  const [showRegPw, setShowRegPw]     = useState(false);
   const [regLoading, setRegLoading]   = useState(false);
   const [regError, setRegError]       = useState(null);
   const [regSuccess, setRegSuccess]   = useState(null);
@@ -61,12 +86,12 @@ export default function AccountView({ currentUser, onLogout }) {
   const [usersList, setUsersList] = useState([]);
 
   useEffect(() => {
-    loadUsers();
-  }, []);
+    if (isAdmin) loadUsers();
+  }, [isAdmin]);
 
   const loadUsers = async () => {
     try {
-      const data = await fetchUsers(currentUser?.username || '');
+      const data = await fetchUsers();
       setUsersList(data);
     } catch (e) {
       console.error('Failed to load users:', e);
@@ -111,7 +136,7 @@ export default function AccountView({ currentUser, onLogout }) {
     setDeleteError(null);
     try {
       setDeleteLoading(true);
-      await deleteUser(username, currentUser.username);
+      await deleteUser(username);
       setDeleteTarget(null);
       await loadUsers();
     } catch (err) {
@@ -125,35 +150,13 @@ export default function AccountView({ currentUser, onLogout }) {
     if (resetNewPassword.length < 4) { setResetError('Password must be at least 4 characters'); return; }
     try {
       setResetLoading(true);
-      await adminResetPassword(resetTarget, resetNewPassword, currentUser.username);
+      await adminResetPassword(resetTarget, resetNewPassword);
       setResetSuccess(`Password for @${resetTarget} has been reset!`);
       setResetNewPassword(''); setResetTarget(null);
     } catch (err) {
       setResetError(err.message || 'Failed to reset password');
     } finally { setResetLoading(false); }
   };
-
-  const InputField = ({ label, type = 'text', value, onChange, placeholder, show, onToggle, required = false }) => (
-    <div>
-      <label className="block text-xs font-semibold text-slate-700 mb-1.5">{label}</label>
-      <div className="relative">
-        <input
-          type={show !== undefined ? (show ? 'text' : 'password') : type}
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          placeholder={placeholder}
-          required={required}
-          autoComplete="off"
-          className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-colors pr-10"
-        />
-        {onToggle && (
-          <button type="button" onClick={onToggle} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-            {show ? <EyeOff size={15} /> : <Eye size={15} />}
-          </button>
-        )}
-      </div>
-    </div>
-  );
 
   return (
     <div className="space-y-6">
@@ -218,7 +221,7 @@ export default function AccountView({ currentUser, onLogout }) {
               {regSuccess && <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700 flex items-center gap-2"><CheckCircle2 size={14} />{regSuccess}</div>}
               <div className="grid grid-cols-2 gap-3">
                 <InputField label="Username *" value={newUsername} onChange={setNewUsername} placeholder="e.g. student4" required />
-                <InputField label="Password *" value={newUserPassword} onChange={setNewUserPassword} placeholder="Min 4 chars" show={false} onToggle={() => {}} required />
+                <InputField label="Password *" value={newUserPassword} onChange={setNewUserPassword} placeholder="Min 4 chars" show={showRegPw} onToggle={() => setShowRegPw(v => !v)} required />
               </div>
               <InputField label="Full Name *" value={newUserName} onChange={setNewUserName} placeholder="e.g. Rahul Sharma" required />
               <div className="grid grid-cols-2 gap-3">

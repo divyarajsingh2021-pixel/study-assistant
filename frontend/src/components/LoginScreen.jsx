@@ -68,7 +68,7 @@ export default function LoginScreen({ onLoginSuccess }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-[#060911] via-[#0b1120] to-[#070b16] overflow-y-auto relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-[#060911] via-[#0b1120] to-[#070b16] overflow-y-auto">
       {/* Ambient background glow orbs */}
       <div className="absolute top-1/4 left-1/4 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
       <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -87,7 +87,7 @@ export default function LoginScreen({ onLoginSuccess }) {
           </div>
           <p className="text-xs text-slate-500 mt-1 max-w-xs leading-relaxed">
             {isForgotView
-              ? 'Reset password using your recovery code or email'
+              ? 'Reset password using your secret recovery code'
               : 'Intelligent AI Study & Exam Preparation Platform'}
           </p>
         </div>
@@ -221,14 +221,14 @@ export default function LoginScreen({ onLoginSuccess }) {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Recovery Email or Secret Code
+                Secret Recovery Code
               </label>
               <input
                 type="text"
                 required
                 value={recoveryInput}
                 onChange={(e) => setRecoveryInput(e.target.value)}
-                placeholder="Enter registered email or recovery code"
+                placeholder="Enter your secret recovery code"
                 autoComplete="off"
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
               />

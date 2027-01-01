@@ -34,8 +34,10 @@ export default function QAChatView({ documents, preselectedDocId }) {
   useEffect(() => {
     if (preselectedDocId) {
       setSelectedDocId(preselectedDocId);
+    } else if (selectedDocId && !documents.some((d) => d.id === selectedDocId)) {
+      setSelectedDocId('');
     }
-  }, [preselectedDocId]);
+  }, [documents, preselectedDocId]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -52,8 +54,8 @@ export default function QAChatView({ documents, preselectedDocId }) {
     setLoading(true);
 
     try {
-      // Send past turns to maintain context
-      const formattedHistory = nextHistory
+      // Send prior turns only (current question is passed separately)
+      const formattedHistory = messages
         .filter((m) => m.role !== 'system')
         .map((m) => ({ role: m.role, content: m.content }));
 

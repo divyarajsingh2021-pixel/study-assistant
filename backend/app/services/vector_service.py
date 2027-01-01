@@ -218,8 +218,10 @@ class VectorService:
                                 chunks.append(sub_chunk)
                                 sub_chunk = s
                             else:
-                                chunks.append(s[:chunk_size])
-                                sub_chunk = s[chunk_size:]
+                                while len(s) > chunk_size:
+                                    chunks.append(s[:chunk_size])
+                                    s = s[chunk_size:]
+                                sub_chunk = s
                     if sub_chunk:
                         current_chunk = sub_chunk
 

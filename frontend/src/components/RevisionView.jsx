@@ -22,10 +22,12 @@ export default function RevisionView({ documents, preselectedDocId, onRevisionGe
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (preselectedDocId) {
+    if (preselectedDocId && documents.some((d) => d.id === preselectedDocId)) {
       setSelectedDocId(preselectedDocId);
-    } else if (documents.length > 0 && !selectedDocId) {
+    } else if (documents.length > 0 && (!selectedDocId || !documents.some((d) => d.id === selectedDocId))) {
       setSelectedDocId(documents[0].id);
+    } else if (documents.length === 0 && selectedDocId) {
+      setSelectedDocId('');
     }
   }, [documents, preselectedDocId]);
 
@@ -49,11 +51,26 @@ export default function RevisionView({ documents, preselectedDocId, onRevisionGe
     }
   };
 
-  const handleCopyMarkdown = () => {
-    if (sheet?.raw_markdown) {
-      navigator.clipboard.writeText(sheet.raw_markdown);
+  const handleCopyMarkdown = async () => {
+    if (!sheet?.raw_markdown) return;
+    try {
+      await navigator.clipboard.writeText(sheet.raw_markdown);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = sheet.raw_markdown;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        if (document.execCommand('copy')) {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        }
+      } catch {}
+      ta.remove();
     }
   };
 

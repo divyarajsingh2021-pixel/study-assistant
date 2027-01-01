@@ -1,8 +1,12 @@
 import json
+import logging
+import re
 
 from app.models.schemas import RevisionQA, RevisionResponse
 from app.services.llm_service import llm_service
 from app.services.vector_service import vector_service
+
+logger = logging.getLogger("study_assistant.revision")
 
 
 class RevisionService:
@@ -83,12 +87,13 @@ Output ONLY valid JSON matching this exact structure:
                         any(kw in clean.lower() for kw in ["is defined as", "refers to", "means"])
                         and len(clean) < 160
                     ):
-                        parts = (
-                            clean.split("is defined as")
-                            if "is defined as" in clean.lower()
-                            else clean.split("refers to")
+                        parts = re.split(
+                            r"\b(?:is defined as|refers to|means)\b",
+                            clean,
+                            maxsplit=1,
+                            flags=re.IGNORECASE,
                         )
-                        if len(parts) == 2:
+                        if len(parts) == 2 and parts[0].strip() and parts[1].strip():
                             defs.append({"term": parts[0].strip(), "definition": parts[1].strip()})
                     elif 30 < len(clean) < 180 and len(bullets) < 8:
                         bullets.append(clean + ".")
@@ -145,12 +150,23 @@ Output ONLY valid JSON matching this exact structure:
 
         try:
             data = llm_service.clean_json_response(resp_text)
-            key_defs = data.get("key_definitions", [])
-            key_pts = data.get("key_points", [])
-            example_qas_raw = data.get("example_qas", [])
-            topic_str = data.get("topic", topic or "One-Shot Revision")
+            if not isinstance(data, dict):
+                raise ValueError("LLM revision response was not a JSON object")
+            raw_defs = data.get("key_definitions", [])
+            raw_pts = data.get("key_points", [])
+            raw_qas = data.get("example_qas", [])
+            key_defs = [
+                {"term": str(d.get("term", "")), "definition": str(d.get("definition", ""))}
+                for d in (raw_defs if isinstance(raw_defs, list) else [])
+                if isinstance(d, dict)
+            ]
+            key_pts = [str(p) for p in (raw_pts if isinstance(raw_pts, list) else []) if p]
+            example_qas_raw = [
+                q for q in (raw_qas if isinstance(raw_qas, list) else []) if isinstance(q, dict)
+            ]
+            topic_str = str(data.get("topic", topic or "One-Shot Revision"))
         except Exception as e:
-            print(f"Error parsing revision sheet JSON: {e}")
+            logger.warning("Error parsing revision sheet JSON from %s: %s", provider, e)
             fallback_data = json.loads(offline_revision_fallback())
             key_defs = fallback_data["key_definitions"]
             key_pts = fallback_data["key_points"]
@@ -158,7 +174,9 @@ Output ONLY valid JSON matching this exact structure:
             topic_str = fallback_data["topic"]
 
         formatted_qas = [
-            RevisionQA(question=q.get("question", "Question"), answer=q.get("answer", "Answer"))
+            RevisionQA(
+                question=str(q.get("question", "Question")), answer=str(q.get("answer", "Answer"))
+            )
             for q in example_qas_raw
         ]
 

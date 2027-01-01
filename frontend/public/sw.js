@@ -1,5 +1,5 @@
 // DSC AI Service Worker v2 (Network-First for fresh updates)
-const CACHE_NAME = 'dsc-cache-v2';
+const CACHE_NAME = 'dsc-cache-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -21,8 +21,12 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Let API requests pass directly to backend
-  if (event.request.url.includes('/api/')) {
+  // Let API, non-GET, and cross-origin requests bypass cache
+  if (
+    event.request.method !== 'GET' ||
+    !event.request.url.startsWith(self.location.origin) ||
+    event.request.url.includes('/api/')
+  ) {
     return;
   }
 
@@ -30,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && event.request.method === 'GET') {
+        if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
