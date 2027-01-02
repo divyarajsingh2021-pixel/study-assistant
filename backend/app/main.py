@@ -112,7 +112,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
             "detail": "Request validation failed",
             "errors": jsonable_encoder(exc.errors()),
@@ -261,7 +261,7 @@ async def upload_pdf(
     if len(contents) > settings.max_upload_size_bytes:
         max_mb = settings.max_upload_size_bytes // (1024 * 1024)
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=f"File exceeds maximum allowed size of {max_mb} MB.",
         )
 

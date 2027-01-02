@@ -107,7 +107,7 @@ export default function DocumentUpload({ onUploaded }) {
             <p className="text-sm font-semibold text-slate-800">
               Parsing &amp; Embedding Document Chunks...
             </p>
-            <p className="text-xs text-slate-500 mt-1">Generating ChromaDB vectors &amp; indexing text</p>
+            <p className="text-xs text-slate-500 mt-1">Extracting PDF text &amp; indexing chunks locally</p>
             <div className="w-48 bg-slate-200 h-1.5 rounded-full mt-3 overflow-hidden">
               <div
                 className="bg-blue-600 h-full rounded-full transition-all duration-300"

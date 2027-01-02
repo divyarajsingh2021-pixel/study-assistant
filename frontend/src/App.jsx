@@ -178,7 +178,7 @@ export default function App() {
               <StatCard
                 title="Documents Uploaded"
                 value={stats.documents_uploaded}
-                subtitle="Indexed in ChromaDB"
+                subtitle="Indexed in local TF-IDF store"
                 color="blue"
                 icon={FileText}
               />
